@@ -1,57 +1,129 @@
-🚀 𝗕𝘂𝗶𝗹𝘁 𝗮 𝗥𝗲𝗮𝗹-𝗧𝗶𝗺𝗲 𝗣𝗮𝘆𝗺𝗲𝗻𝘁 𝗣𝗿𝗼𝗰𝗲𝘀𝘀𝗶𝗻𝗴 𝗣𝗶𝗽𝗲𝗹𝗶𝗻𝗲 𝗨𝘀𝗶𝗻𝗴 𝗔𝗽𝗮𝗰𝗵𝗲 𝗞𝗮𝗳𝗸𝗮 + 𝗦𝗽𝗿𝗶𝗻𝗴 𝗕𝗼𝗼𝘁!
-Over the past few days, I developed a mini payment gateway architecture inspired by Stripe, Razorpay, and PayPal. The goal was to understand how real-world payment systems handle millions of transactions with reliability and speed.
-🧩 🔹 What I Built
 
-✔ 𝗦𝗽𝗿𝗶𝗻𝗴 𝗕𝗼𝗼𝘁 (𝗝𝗮𝘃𝗮)
-✔ 𝗔𝗽𝗮𝗰𝗵𝗲 𝗞𝗮𝗳𝗸𝗮 (𝗞𝗥𝗮𝗳𝘁 𝗺𝗼𝗱𝗲)
-✔ 𝗞𝗮𝗳𝗸𝗮 𝗣𝗿𝗼𝗱𝘂𝗰𝗲𝗿𝘀 & 𝗖𝗼𝗻𝘀𝘂𝗺𝗲𝗿𝘀
-✔ 𝗞𝗮𝗳𝗸𝗮 𝗝𝗦𝗢𝗡 𝘀𝗲𝗿𝗶𝗮𝗹𝗶𝘇𝗮𝘁𝗶𝗼𝗻/𝗱𝗲𝘀𝗲𝗿𝗶𝗮𝗹𝗶𝘇𝗮𝘁𝗶𝗼𝗻
-✔ 𝗣𝗮𝘆𝗺𝗲𝗻𝘁 𝘃𝗮𝗹𝗶𝗱𝗮𝘁𝗶𝗼𝗻
-✔ 𝗙𝗿𝗮𝘂𝗱 𝗱𝗲𝘁𝗲𝗰𝘁𝗶𝗼𝗻
-✔ 𝗣𝗮𝘆𝗺𝗲𝗻𝘁 𝗮𝘂𝘁𝗵𝗼𝗿𝗶𝘇𝗮𝘁𝗶𝗼𝗻 𝘀𝗶𝗺𝘂𝗹𝗮𝘁𝗶𝗼𝗻
-✔ 𝗡𝗼𝘁𝗶𝗳𝗶𝗰𝗮𝘁𝗶𝗼𝗻 𝘀𝗲𝗿𝘃𝗶𝗰𝗲
-✔ 𝗗𝗲𝗮𝗱 𝗟𝗲𝘁𝘁𝗲𝗿 𝗤𝘂𝗲𝘂𝗲 (𝗗𝗟𝗤) 𝗵𝗮𝗻𝗱𝗹𝗶𝗻𝗴
 
-This pipeline simulates how every payment flows through different services in real time.
+# 🚀 Real-Time Payment Processing Pipeline (Kafka + Spring Boot)
 
-🔹 Architecture Overview
+This project implements a **real-time, event-driven payment pipeline** inspired by Stripe, Razorpay, and PayPal.
+It demonstrates how modern payment systems process transactions at scale using **Kafka-based workflows**, resilient event choreography, and asynchronous microservice-style processing.
 
-⚙️ How It Works
- 1️⃣ User initiates a payment → payment-initiated
- 2️⃣ Validation Service checks fields & amount → valid goes to payment-validated, invalid to DLQ
- 3️⃣ Fraud Service assigns a risk score
- 4️⃣ Payment Processor simulates bank approval/rejection
- 5️⃣ Notification Service sends success/failure alerts
+The pipeline models the full lifecycle of a payment:
+**Initiation → Validation → Fraud Check → Authorization/Decline → Notifications → DLQ Recovery**
 
-🔄 🔹 𝗪𝗵𝘆 𝗞𝗮𝗳𝗸𝗮?
-I chose Kafka because it provides:
+---
 
-🔹 High throughput for millions of payments
-🔹 Guaranteed message ordering (partition keys)
-🔹 Fault tolerance through replication
-🔹 Loose coupling of microservices
-🔹 Real-time event streaming
-🔹 Built-in support for retries, DLQ, and exactly-once semantics
+## 🔧 **Tech Stack**
 
-These properties make Kafka ideal for mission-critical systems like payments.
+* **Spring Boot (Java 17)**
+* **Apache Kafka (KRaft mode)**
+* Kafka Producers & Consumers
+* Kafka JSON Serializer / Deserializer
+* Spring Web, Lombok
+* DLQ (Dead Letter Queue) Handling
 
-🧠 🔹 What I Learned
+---
 
-This project gave me hands-on experience with:
+## 🧩 **Key Features Implemented**
 
-✔ Kafka topic design & partitioning
-✔ JSON serialization/deserialization
-✔ Consumer groups & concurrency
-✔ Error handling with DLQ
-✔ Designing idempotent microservices
-✔ Building resilient pipelines that survive failures
-✔ Understanding how real payment gateways work internally
+✔ Event-driven payment workflow
+✔ Multi-topic pipeline with 7 Kafka topics
+✔ Producers/consumers using JSON events
+✔ Validation logic
+✔ Fraud detection scoring
+✔ Authorization simulation (bank approve/decline)
+✔ Notification service for final status
+✔ DLQ handling for invalid or failed events
+✔ Partitioned topics for horizontal scalability
+✔ Idempotent processing across pipeline stages
 
-📌 🔹 Why This Matters
+---
 
-𝗣𝗮𝘆𝗺𝗲𝗻𝘁 𝘀𝘆𝘀𝘁𝗲𝗺𝘀 𝗺𝘂𝘀𝘁 𝗯𝗲:
+## 🏗️ **Architecture Overview**
 
-💯 𝗥𝗲𝗹𝗶𝗮𝗯𝗹𝗲
-🚀 𝗙𝗮𝘀𝘁
-🔐 𝗦𝗮𝗳𝗲
-📈 𝗦𝗰𝗮𝗹𝗮𝗯𝗹𝗲
+Each step in the pipeline is powered by a dedicated Kafka topic:
+
+```
+payment-initiated
+payment-validated
+payment-fraud-check
+payment-authorized
+payment-declined
+payment-notifications
+payment-dlq
+```
+
+* All primary topics use **3 partitions** → supports high throughput and parallel consumption
+* DLQ uses **1 partition** → ensures deterministic error handling
+
+---
+
+## ⚙️ **How It Works (Event Flow)**
+
+1️⃣ **Payment Initiated**
+A user triggers a payment → published to `payment-initiated`.
+
+2️⃣ **Validation Service**
+Validates fields, amount, and payload integrity.
+
+* Valid → `payment-validated`
+* Invalid → `payment-dlq`
+
+3️⃣ **Fraud Detection Service**
+Assigns a risk score and forwards the event to `payment-fraud-check`.
+
+4️⃣ **Payment Processor**
+Simulates bank authorization/decline logic.
+
+* Approved → `payment-authorized`
+* Declined → `payment-declined`
+
+5️⃣ **Notification Service**
+Sends a final status message (success or failure) to `payment-notifications`.
+
+6️⃣ **DLQ Handler**
+Captures malformed, rejected, or failed events for offline analysis or replay.
+
+This design ensures **loose coupling**, **horizontal scalability**, and **resilient payment flow**.
+
+---
+
+## ⚡ **Why Kafka?**
+
+Kafka provides the foundation for building financial-grade payment pipelines:
+
+* High throughput for millions of transactions
+* Guaranteed ordering through partition keys
+* At-least-once + exactly-once semantics
+* Consumer groups for parallel processing
+* Topic-based workflow orchestration
+* Durable, fault-tolerant event storage
+* Built-in retry and DLQ patterns
+
+These properties make Kafka an ideal fit for mission-critical systems like payments.
+
+---
+
+## 🧠 **What I Learned**
+
+This project strengthened my knowledge of:
+
+* Kafka topic modeling and partition strategy
+* Producer/consumer lifecycle
+* Event-driven microservice patterns
+* Idempotent state transitions
+* DLQ routing and recovery
+* Designing resilient, fault-tolerant pipelines
+* How real payment gateways orchestrate multi-step workflows asynchronously
+
+---
+
+## 📌 **Why This Project Matters**
+
+Modern payment systems must be:
+
+* **Reliable** — events should never be lost
+* **Fast** — parallel processing across partitions
+* **Safe** — fraud detection + controlled state changes
+* **Scalable** — handle spikes in transactions instantly
+
+This project demonstrates these concepts in a clean, production-inspired architecture.
+
+---
