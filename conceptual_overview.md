@@ -15,7 +15,7 @@ The application emulates a microservices-like architecture. Instead of having a 
 These services communicate with each other by producing and consuming events from Kafka topics. This approach offers several advantages:
 
 *   **Scalability:** Each service can be scaled independently based on its workload.
-*   **Resilience:** If one service fails, it doesn't necessarily bring down the entire system. Messages can be queued in Kafka and processed when the service recovers.
+*   **Resilience:** If one service fails, it's not necessarily bring down the entire system. Messages can be queued in Kafka and processed when the service recovers.
 *   **Flexibility:** It's easier to add, remove, or modify services without impacting the entire application.
 *   **Loose Coupling:** Services don't need to know about each other directly. They only need to know about the Kafka topics they produce to or consume from.
 
@@ -187,3 +187,88 @@ For an interview, it's good to be aware of the key configuration properties that
 ### Application-Specific Configuration
 
 *   **Topic Names:** In this project, the topic names are externalized into the configuration file (e.g., `app.topics.payment-initiated`). This is a best practice. It allows you to use different topic names in different environments (dev, staging, prod) without changing the code. These properties are injected into the application using the `@Value` annotation.
+
+## 8. High-Level Design (HLD) Diagram
+
+This diagram shows the high-level, service-oriented architecture of the payment processing system.
+
+```
++-------------+      +-----------------+      +-----------------+      +--------------------+      +---------------------+
+|             |      |                 |      |                 |      |                    |      |                     |
+|  API Client |----->| Payment Service |----->| Validation Svc  |----->| Fraud Detection Svc|----->| Payment Processor Svc |
+|  (User)     |      |  (Initiates)    |      |  (Consumes/      |      |  (Consumes/        |      |  (Consumes/          |
+|             |      |                 |      |   Produces)     |      |   Produces)        |      |   Produces)         |
++-------------+      +-----------------+      +-----------------+      +--------------------+      +---------------------+
+       ^                                                 |                        |                           |
+       |                                                 |                        |                           |
+       |                                                 v                        v                           v
+       +-------------------------------------------------------------------------------------------------------+
+       |                                                                                                       |
+       |                                        +---------------------+                                        |
+       |                                        |                     |                                        |
+       +----------------------------------------|    Apache Kafka     |<---------------------------------------+
+                                                |    (Message Bus)    |
+                                                +---------------------+
+                                                          ^
+                                                          |
+                                                          |
+                                                +---------------------+
+                                                |                     |
+                                                |  Notification Svc   |
+                                                |  (Consumes)         |
+                                                |                     |
+                                                +---------------------+
+```
+
+## 9. Low-Level Design (LLD) Diagram
+
+This diagram maps the specific Java classes to the Kafka topics they interact with.
+
+```
++--------------------------------+       +---------------------------+       +-----------------------------+
+|      PaymentController.java    |       |    PaymentProducer.java   |       |    KafkaConfig.java         |
+|--------------------------------|       |---------------------------|       |-----------------------------|
+| + initiatePayment()            |------>| + publishPaymentInitiated()|------>| (Defines all topics)        |
++--------------------------------+       +---------------------------+       +-----------------------------+
+                                                       |
+                                                       | [Produces to]
+                                                       v
+                                       +-------------------------------+
+                                       |  Topic: payment-initiated     |
+                                       +-------------------------------+
+                                                       |
+                                                       | [Consumed by]
+                                                       v
++--------------------------------+       +-------------------------------+       +-----------------------------+
+| PaymentValidationService.java  |------>|  Topic: payment-validated     |------>| FraudDetectionService.java  |
+|--------------------------------|       +-------------------------------+       |-----------------------------|
+| @KafkaListener(payment-initiated)|      /                                        | @KafkaListener(payment-validated)|
+| + validatePayment()            |     /                                         | + checkForFraud()           |
++--------------------------------+    /                                          +-----------------------------+
+               |                     /                                                          |
+               | [Produces to]      /                                                           | [Produces to]
+               v                   /                                                            v
++-------------------------------+ <+-----------------------------------+        +-----------------------------+
+|      Topic: payment-dlq       |                                       |       |  Topic: payment-fraud-check |
++-------------------------------+                                       |       +-----------------------------+
+                                                                        |                      |
+                                                                        |                      | [Consumed by]
+                                                                        |                      v
+                                       +--------------------------------+       +-----------------------------+
+                                       |   PaymentProcessorService.java |------>|  Topic: payment-authorized  |
+                                       |--------------------------------|       |  Topic: payment-declined    |
+                                       | @KafkaListener(payment-fraud-check)|   +-----------------------------+
+                                       | + processPayment()             |            ^           ^
+                                       +--------------------------------+            |           |
+                                                                                     |           | [Consumed by]
+                                                                                     |           |
+                                                        +----------------------------+           |
+                                                        |                                        |
+                                                        v                                        |
+                                       +--------------------------------+                        |
+                                       |     NotificationService.java   |------------------------+
+                                       |--------------------------------|
+                                       | @KafkaListener(payment-authorized, payment-declined) |
+                                       | + sendNotification()           |
+                                       +--------------------------------+
+```
