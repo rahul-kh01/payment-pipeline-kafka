@@ -97,7 +97,7 @@ While the current codebase does not have explicit security or encryption impleme
 *   **Implementation:** Kafka supports several authentication mechanisms, with SASL (Simple Authentication and Security Layer) being the most common. You could use:
     *   **SASL/PLAIN:** Simple username/password authentication.
     *   **SASL/SCRAM:** A more secure challenge-response mechanism to avoid sending passwords in plaintext.
-    *   **mTLS (Mutual TLS):** The client authenticates the server's certificate (as in regular TLS), and the server also authenticates the client's certificate.
+    *   **mTLS (Mutual TLS)::** The client authenticates the server's certificate (as in regular TLS), and the server also authenticates the client's certificate.
 
 ### Authorization
 *   **Concept:** This determines what actions an authenticated user is allowed to perform (e.g., can this user write to `topic-A` but only read from `topic-B`?).
@@ -272,3 +272,62 @@ This diagram maps the specific Java classes to the Kafka topics they interact wi
                                        | + sendNotification()           |
                                        +--------------------------------+
 ```
+
+## 10. Advanced Concepts
+
+### Consumer Offsets and Delivery Guarantees
+
+*   **What is an offset?** An offset is a unique, sequential ID that Kafka gives to each message in a partition. A consumer group tracks the offset of the last message it has successfully processed for each partition. This is Kafka's way of "bookmarking" where the consumer should read from next.
+
+*   **Offset Committing:** The act of saving this bookmark is called "committing the offset." The consumer periodically commits the offset of the last processed message to an internal Kafka topic (`__consumer_offsets`). If a consumer crashes and restarts, it will read the last committed offset and resume processing from that point, preventing it from losing its place.
+
+*   **Delivery Guarantees:** The timing of when you commit the offset is critical and determines the delivery guarantee of your system:
+    *   **At-most-once:** If you commit the offset *before* you process the message, and your service crashes after the commit but before processing, the message is lost forever. You've guaranteed the message will be processed at most one time (and in this case, zero times). This is rarely desirable.
+    *   **At-least-once:** This is the most common guarantee and the default in Kafka. If you commit the offset *after* you have successfully processed the message, and your service crashes before the commit, a new consumer will re-process the last message. This can lead to duplicate processing (e.g., sending the same email twice), so your downstream systems must be designed to be **idempotent** (meaning that processing the same message multiple times has the same effect as processing it once).
+    *   **Exactly-once:** This is the strongest guarantee. It ensures that each message is processed once and only once. Achieving this is more complex and requires using either **Kafka Transactions** (for stream processing within Kafka) or careful coordination between the consumer's offset commits and the database transactions of the processing logic.
+
+### Idempotent Producers and Kafka Transactions
+
+*   **Idempotent Producer:** This is a feature you can enable in the producer's configuration (`enable.idempotence=true`). It prevents duplicate messages from being written to a Kafka topic. If a producer sends a message but doesn't receive an acknowledgment from the broker (e.g., due to a temporary network issue), it will retry sending the message. The idempotent producer assigns a unique ID to each message, allowing the broker to recognize and discard any duplicate retries. This ensures that each message is written to the Kafka log exactly once.
+
+*   **Kafka Transactions:** Transactions allow you to group a series of reads, processing, and writes into a single, atomic operation. This is most powerful in a "consume-transform-produce" pattern, like the services in this project. For example, the `PaymentValidationService` could use a transaction to:
+    1.  Read a message from the `payment-initiated` topic.
+    2.  Produce a message to the `payment-validated` topic.
+    3.  Commit the consumer offset from the `payment-initiated` topic.
+
+    With a transaction, all three of these steps either succeed together or fail together. If there's an error at any point, the entire transaction is aborted. The produced message is never visible to downstream consumers, and the offset is not committed, ensuring that the original message will be re-processed. This is the primary mechanism for achieving exactly-once semantics within a pure-Kafka workflow.
+
+### Operational Concepts: Rebalancing and Backpressure
+
+*   **Consumer Rebalancing:** This is the process where Kafka re-assigns partitions to the consumers in a consumer group. A rebalance is triggered whenever:
+    *   A new consumer joins the group (e.g., when you scale up your service by adding a new instance).
+    *   An existing consumer leaves the group (e.g., a service instance crashes or is shut down).
+    *   The topic metadata changes (e.g., a topic is deleted).
+
+    During a rebalance, consumers temporarily stop processing messages. This can cause a brief pause in the processing pipeline. It's a normal part of Kafka's operation, but long rebalances can be problematic. You can implement `ConsumerRebalanceListener` to hook into this process, which can be useful for committing offsets before a partition is revoked.
+
+*   **Handling Backpressure:** Backpressure occurs when a downstream system (like a database or an external API) cannot keep up with the rate of messages being consumed from Kafka. If your `PaymentProcessorService` is trying to call a slow bank API, messages will build up in the Kafka topic.
+    *   **Why it's a problem:** If not handled, this can lead to ever-increasing consumer lag (the difference between the last message produced to a partition and the last message consumed).
+    *   **Solutions:**
+        1.  **Rate Limiting:** You can intentionally slow down your consumer's processing rate to match the capacity of the downstream system.
+        2.  **Circuit Breaker Pattern:** If a downstream system is failing, you can use a circuit breaker to temporarily stop trying to contact it, preventing wasted resources.
+        3.  **Scaling Consumers:** If the bottleneck is your consumer's processing power, you can scale up the number of consumer instances (up to the number of partitions in the topic) to process messages in parallel.
+        4.  **Monitoring Consumer Lag:** This is the most important aspect. You must have monitoring and alerting in place to detect when consumer lag is growing, as this is a key indicator of a backpressure problem.
+
+### Schema Management with a Schema Registry
+
+*   **The Problem with Plain JSON:** This project uses JSON for serialization, which is human-readable and easy to use. However, it has a major drawback in a distributed system: there is no formal contract for the message structure. If a producer service adds or removes a field, consumer services might break at runtime because they can't deserialize the message. This is a common source of production failures.
+
+*   **What is a Schema Registry?** A Schema Registry is a separate, centralized service that stores and manages all your message schemas (e.g., the structure of the `PaymentEvent`). It acts as a single source of truth for the "contract" of your data.
+
+*   **How it Works (with Avro):**
+    1.  You define the schema for your `PaymentEvent` using a format like **Apache Avro**. Avro schemas are typically defined in a JSON-like format.
+    2.  The producer service registers this schema with the Schema Registry, which assigns it a unique ID.
+    3.  When the producer sends a message, it no longer sends the full JSON payload. Instead, it serializes the data using the Avro schema and includes the small schema ID in the message.
+    4.  The consumer receives the message, sees the schema ID, and if it doesn't have that schema cached, it requests it from the Schema Registry.
+    5.  Once it has the schema, it can correctly deserialize the Avro data.
+
+*   **Key Benefits:**
+    *   **Data Governance and Contracts:** It enforces a contract between producers and consumers, preventing breaking changes.
+    *   **Schema Evolution:** The Schema Registry can manage the evolution of your schemas over time. It can be configured with compatibility rules (e.g., backward compatibility) to ensure that new producers don't break old consumers. For example, if you add a new field with a default value, an older consumer that doesn't know about this field can still process the message successfully.
+    *   **Efficiency:** Avro is a binary format, which is much more compact than JSON. This results in smaller message sizes, reduced network traffic, and less disk space used in Kafka, which can be a significant cost saving at scale.
